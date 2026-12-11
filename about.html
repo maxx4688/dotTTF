@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>About DotTTF</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <meta name="description"
+    content="DotTTF is a free, private font previewer that runs in your browser. Drop a TTF, OTF, WOFF or WOFF2 file and see it instantly.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@200..700&family=JetBrains+Mono:wght@400;500&display=swap"
+    rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0a0a0c;
+      --surface: #131316;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #f4f4f5;
+      --muted: #a1a1aa;
+      --faint: #85858f;
+      /* brighter than the home page so small text passes WCAG AA */
+      --accent: #3b82f6;
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+      --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+      --sans: "Inter Tight", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      color-scheme: dark;
+      scroll-behavior: smooth;
+    }
+
+    body {
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      min-width: 320px;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ---------- Background layers ---------- */
+    .bg {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .bg-grid {
+      background-image:
+        linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+      background-size: 56px 56px;
+      background-position: center top;
+      mask-image: radial-gradient(ellipse 80% 50% at 50% 0%, #000 20%, transparent 75%);
+      -webkit-mask-image: radial-gradient(ellipse 80% 50% at 50% 0%, #000 20%, transparent 75%);
+    }
+
+    .bg-grain {
+      opacity: 0.07;
+      mix-blend-mode: overlay;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+
+    /* ---------- Top bar ---------- */
+    .topbar {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      padding: 20px clamp(20px, 5vw, 48px);
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+      font-size: 15px;
+      letter-spacing: -0.01em;
+      color: var(--text);
+      text-decoration: none;
+    }
+
+    .brand-mark {
+      display: block;
+      width: 24px;
+      height: auto;
+    }
+
+    .brand-divider {
+      width: 1px;
+      height: 18px;
+      background: var(--border-strong);
+    }
+
+    .back {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font: 400 12px/1 var(--mono);
+      color: var(--faint);
+      text-decoration: none;
+      transition: color 0.2s;
+    }
+
+    .back svg {
+      transition: transform 0.3s var(--ease-out);
+    }
+
+    .back:hover {
+      color: var(--text);
+    }
+
+    .back:hover svg {
+      transform: translateX(-3px);
+    }
+
+    a:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+      border-radius: 4px;
+    }
+
+    /* ---------- Layout ---------- */
+    .container {
+      position: relative;
+      z-index: 1;
+      flex: 1;
+      width: 100%;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: clamp(40px, 8vh, 96px) clamp(20px, 5vw, 48px) 96px;
+    }
+
+    /* ---------- Intro ---------- */
+    .intro-logo {
+      display: block;
+      width: clamp(64px, 9vw, 88px);
+      height: auto;
+      margin-bottom: 28px;
+    }
+
+    .eyebrow {
+      font: 400 11px/1 var(--mono);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--faint);
+    }
+
+    .intro h1 {
+      margin-top: 20px;
+      font-size: clamp(2.4rem, 6.4vw, 4.75rem);
+      line-height: 1;
+      letter-spacing: -0.045em;
+      font-weight: 600;
+      max-width: 15ch;
+      text-wrap: balance;
+      background: linear-gradient(180deg, #ffffff 30%, #a1a1aa 120%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .intro h1 em {
+      font-style: normal;
+      font-weight: 200;
+    }
+
+    .intro p {
+      margin-top: 24px;
+      max-width: 56ch;
+      font-size: clamp(1rem, 1.6vw, 1.15rem);
+      line-height: 1.6;
+      color: var(--muted);
+      text-wrap: pretty;
+    }
+
+    /* ---------- Sections ---------- */
+    .section {
+      display: grid;
+      grid-template-columns: 200px 1fr;
+      gap: 24px 48px;
+      padding: 56px 0;
+      border-top: 1px solid var(--border);
+      scroll-margin-top: 24px;
+    }
+
+    .intro+.section {
+      margin-top: 72px;
+    }
+
+    .section-label {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .section-label span {
+      font: 400 11px/1 var(--mono);
+      color: var(--faint);
+    }
+
+    .section-label h2 {
+      font-size: 22px;
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+      font-weight: 600;
+    }
+
+    .section-body>p {
+      max-width: 60ch;
+      font-size: 16px;
+      line-height: 1.7;
+      color: var(--muted);
+      text-wrap: pretty;
+    }
+
+    .section-body>p+p {
+      margin-top: 16px;
+    }
+
+    .section-body strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    /* Feature list */
+    .features {
+      margin-top: 28px;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      list-style: none;
+    }
+
+    .features li {
+      padding: 20px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.03);
+      transition: background 0.3s;
+    }
+
+    .features li:hover {
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .features b {
+      display: block;
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .features small {
+      display: block;
+      margin-top: 6px;
+      font-size: 14px;
+      line-height: 1.55;
+      color: var(--muted);
+    }
+
+    /* Format chips */
+    .formats {
+      margin-top: 24px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .formats span {
+      padding: 7px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.05);
+      font: 500 12px/1 var(--mono);
+      color: var(--text);
+    }
+
+    /* Steps */
+    .steps {
+      margin-top: 28px;
+      list-style: none;
+      counter-reset: step;
+    }
+
+    .steps li {
+      counter-increment: step;
+      display: grid;
+      grid-template-columns: 40px 1fr;
+      gap: 16px;
+      padding: 20px 0;
+      border-top: 1px solid var(--border);
+    }
+
+    .steps li:first-child {
+      border-top: none;
+      padding-top: 0;
+    }
+
+    .steps li::before {
+      content: counter(step, decimal-leading-zero);
+      font: 200 28px/1 var(--sans);
+      color: var(--faint);
+    }
+
+    .steps b {
+      display: block;
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .steps small {
+      display: block;
+      margin-top: 6px;
+      max-width: 58ch;
+      font-size: 14px;
+      line-height: 1.6;
+      color: var(--muted);
+    }
+
+    code {
+      font: 400 0.88em/1 var(--mono);
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text);
+    }
+
+    /* Keyboard table */
+    .keys {
+      margin-top: 24px;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 12px 24px;
+      align-items: center;
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    .keys dt {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    kbd {
+      font: 500 11px/1 var(--mono);
+      padding: 4px 6px;
+      border-radius: 6px;
+      color: var(--muted);
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border);
+      border-bottom-width: 2px;
+    }
+
+    /* Maker card */
+    .maker {
+      margin-top: 28px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 20px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.03);
+    }
+
+    .maker-mark {
+      flex-shrink: 0;
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      display: block;
+      object-fit: cover;
+      background: linear-gradient(145deg, #1f2937, #0b0b0d);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    }
+
+    .maker b {
+      display: block;
+      font-size: 15px;
+      font-weight: 600;
+    }
+
+    .maker a {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      margin-top: 4px;
+      font: 400 12px/1 var(--mono);
+      color: var(--muted);
+      text-decoration: underline;
+      text-decoration-color: transparent;
+      text-underline-offset: 4px;
+      transition: color 0.2s, text-decoration-color 0.2s;
+    }
+
+    .maker a:hover {
+      color: var(--text);
+      text-decoration-color: currentColor;
+    }
+
+    /* ---------- Closing CTA ---------- */
+    .closing {
+      margin-top: 24px;
+      padding: clamp(32px, 6vw, 56px);
+      border-radius: 18px;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.01));
+      box-shadow: inset 0 0 0 1px var(--border), 0 30px 80px -30px rgba(0, 0, 0, 0.8);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+
+    .closing h2 {
+      font-size: clamp(1.6rem, 3.4vw, 2.25rem);
+      line-height: 1.1;
+      letter-spacing: -0.03em;
+      font-weight: 600;
+    }
+
+    .closing h2 em { font-style: normal; font-weight: 200; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      height: 50px;
+      padding: 0 26px;
+      border-radius: 999px;
+      font: 600 15px/1 var(--sans);
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+      text-decoration: none;
+      color: #fff;
+      background: #000;
+      border: 1px solid #52525b;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+      transition: transform 0.35s var(--ease-spring), border-color 0.3s;
+    }
+
+    .btn:hover {
+      border-color: #fff;
+    }
+
+    .btn:active {
+      transform: scale(0.96);
+      transition-duration: 0.08s;
+    }
+
+    .btn kbd {
+      margin-right: -10px;
+      color: #d4d4d8;
+      background: #18181b;
+      border-color: #3f3f46;
+    }
+
+    .footer {
+      margin-top: 48px;
+      text-align: center;
+      font: 400 12px/1 var(--mono);
+      color: var(--faint);
+    }
+
+    .footer a {
+      color: var(--muted);
+      text-decoration: underline;
+      text-decoration-color: transparent;
+      text-underline-offset: 4px;
+      transition: color 0.2s, text-decoration-color 0.2s;
+    }
+
+    .footer a:hover {
+      color: var(--text);
+      text-decoration-color: currentColor;
+    }
+
+    /* ---------- Small screens ---------- */
+    @media (max-width: 720px) {
+      .section {
+        grid-template-columns: 1fr;
+        padding: 44px 0;
+      }
+
+      .features {
+        grid-template-columns: 1fr;
+      }
+
+      .closing {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html {
+        scroll-behavior: auto;
+      }
+
+      *,
+      *::before,
+      *::after {
+        animation: none !important;
+        transition: none !important;
+      }
+    }
+
+    /* ---------- Page transitions: shared X axis ---------- */
+    @media (prefers-reduced-motion: no-preference) {
+      @view-transition { navigation: auto; }
+    }
+    ::view-transition-group(root) { animation-duration: 0.3s; }
+    ::view-transition-old(root) {
+      animation: vt-fade-out 90ms cubic-bezier(0.4, 0, 1, 1) both,
+                 vt-to-left 300ms cubic-bezier(0.4, 0, 0.2, 1) both;
+    }
+    ::view-transition-new(root) {
+      animation: vt-fade-in 210ms cubic-bezier(0, 0, 0.2, 1) 90ms both,
+                 vt-from-right 300ms cubic-bezier(0.4, 0, 0.2, 1) both;
+    }
+    html:active-view-transition-type(back)::view-transition-old(root) {
+      animation-name: vt-fade-out, vt-to-right;
+    }
+    html:active-view-transition-type(back)::view-transition-new(root) {
+      animation-name: vt-fade-in, vt-from-left;
+    }
+    @keyframes vt-fade-out { to { opacity: 0; } }
+    @keyframes vt-fade-in { from { opacity: 0; } }
+    @keyframes vt-to-left { to { transform: translateX(-30px); } }
+    @keyframes vt-to-right { to { transform: translateX(30px); } }
+    @keyframes vt-from-right { from { transform: translateX(30px); } }
+    @keyframes vt-from-left { from { transform: translateX(-30px); } }
+  </style>
+  <script>
+    /* Direction of the page transition: deeper pages slide in from the right, going back slides from the left */
+    (() => {
+      const rank = u => {
+        const p = new URL(u).pathname.split('/').pop() || 'index.html';
+        return { 'index.html': 0, 'about.html': 1, 'viewer.html': 2 }[p] ?? 0;
+      };
+      addEventListener('pagereveal', e => {
+        const a = window.navigation && navigation.activation;
+        if (!e.viewTransition || !a || !a.from || !a.entry) return;
+        e.viewTransition.types.add(rank(a.entry.url) < rank(a.from.url) ? 'back' : 'forward');
+      });
+    })();
+  </script>
+</head>
+
+<body>
+  <div class="bg bg-grid" aria-hidden="true"></div>
+  <div class="bg bg-grain" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <a class="brand" href="index.html">
+      <img class="brand-mark" src="assets/DotTTF.png" alt="" width="24" height="24">
+      <span class="brand-divider" aria-hidden="true"></span>
+      DotTTF
+    </a>
+    <a class="back" href="index.html">
+      <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+        <path d="M7.5 2.5 4 6l3.5 3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
+          stroke-linejoin="round" />
+      </svg>
+      Back home
+    </a>
+  </header>
+
+  <main class="container">
+    <section class="intro" aria-labelledby="about-title">
+      <img class="intro-logo" src="assets/DotTTF.png" alt="DotTTF logo" width="88" height="88">
+      <p class="eyebrow">About DotTTF</p>
+      <h1 id="about-title">A quiet little tool for <em>looking at fonts.</em></h1>
+      <p>
+        DotTTF lets you open a font file and see it set in real text, right away.
+        No installing, no accounts and no uploads. It runs entirely in your browser.
+      </p>
+    </section>
+
+    <!-- 01 What it is -->
+    <section class="section" id="what" aria-labelledby="what-title">
+      <div class="section-label">
+        <span>01</span>
+        <h2 id="what-title">What it is</h2>
+      </div>
+      <div class="section-body">
+        <p>
+          DotTTF is a <strong>free font previewer for the web</strong>. Designers and developers often
+          end up with a folder of font files and no quick way to see what they look like. Installing each one
+          on your computer just to look at it is slow, and online previewers usually ask you to upload your files.
+        </p>
+        <p>
+          DotTTF skips both. You drop in a file, and it shows the typeface in your own words and in a range of sizes,
+          so you can judge it before you use it in a project.
+        </p>
+        <div class="formats" aria-label="Supported formats">
+          <span>.ttf</span><span>.otf</span><span>.woff</span><span>.woff2</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 02 What it does -->
+    <section class="section" id="features" aria-labelledby="features-title">
+      <div class="section-label">
+        <span>02</span>
+        <h2 id="features-title">What it does</h2>
+      </div>
+      <div class="section-body">
+        <p>Everything you need to get a feel for a typeface, and nothing you don't.</p>
+        <ul class="features">
+          <li>
+            <b>Instant preview</b>
+            <small>Drop a file or click to browse. The font shows up in a second, with no install step.</small>
+          </li>
+          <li>
+            <b>Type your own text</b>
+            <small>Click the preview and type anything, such as a headline, a brand name or a full paragraph.</small>
+          </li>
+          <li>
+            <b>Size, spacing and line height</b>
+            <small>Tap, hold or drag the rolling counters to tune the text from 14 to 160px, with letter spacing and
+              leading.</small>
+          </li>
+          <li>
+            <b>Sample sizes</b>
+            <small>Capitals, lowercase, numbers and symbols at 48, 32 and 18px, so you can check every glyph.</small>
+          </li>
+          <li>
+            <b>Swap fonts quickly</b>
+            <small>Drop another file onto the slim bar at the top to replace the current font and compare.</small>
+          </li>
+          <li>
+            <b>Private by design</b>
+            <small>Your files are read on your own device. They are never sent anywhere or saved.</small>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- 03 How it works -->
+    <section class="section" id="how" aria-labelledby="how-title">
+      <div class="section-label">
+        <span>03</span>
+        <h2 id="how-title">How it works</h2>
+      </div>
+      <div class="section-body">
+        <p>
+          There is no server doing the work. DotTTF is a handful of plain HTML pages, and your browser does everything.
+        </p>
+        <ol class="steps">
+          <li>
+            <div>
+              <b>You pick a file</b>
+              <small>When you drop or choose a font, the browser reads it into memory as raw bytes using the File API.
+                It is never uploaded.</small>
+            </div>
+          </li>
+          <li>
+            <div>
+              <b>The browser loads it as a font</b>
+              <small>Those bytes are handed to the <code>FontFace</code> API, which the browser itself uses to load web
+                fonts. Each file gets a unique name so several uploads never clash.</small>
+            </div>
+          </li>
+          <li>
+            <div>
+              <b>The preview switches to it</b>
+              <small>The font is added to the page with <code>document.fonts.add()</code>, and the preview text and
+                sample rows are told to use it. Your controls just change CSS values such as size, letter spacing and
+                line height.</small>
+            </div>
+          </li>
+          <li>
+            <div>
+              <b>Close the tab and it is gone</b>
+              <small>The font only exists in that tab's memory. Nothing is stored, so closing or refreshing the page
+                clears it completely.</small>
+            </div>
+          </li>
+        </ol>
+
+        <dl class="keys" aria-label="Keyboard shortcuts">
+          <dt><kbd>O</kbd></dt>
+          <dd>Open the viewer from the home page</dd>
+          <dt><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd></dt>
+          <dd>Step a focused counter by one</dd>
+          <dt><kbd>Shift</kbd><kbd>Page Up/Down</kbd></dt>
+          <dd>Step a counter by ten</dd>
+          <dt><kbd>Home</kbd><kbd>End</kbd></dt>
+          <dd>Jump a counter to its lowest or highest value</dd>
+        </dl>
+      </div>
+    </section>
+
+    <!-- 04 Who made it -->
+    <section class="section" id="maker" aria-labelledby="maker-title">
+      <div class="section-label">
+        <span>04</span>
+        <h2 id="maker-title">Who made it</h2>
+      </div>
+      <div class="section-body">
+        <p>
+          DotTTF is a personal project by <strong>Ashish</strong>. I was cleaning up my Mac, deleting old files,
+          when I found a folder full of fonts and wanted to see what they looked like. Quick Look on the Mac can
+          show a font, but I wanted to type my own words and see how they appeared, so I built DotTTF.
+        </p>
+        <div class="maker">
+          <img class="maker-mark" src="assets/ashish.png" alt="" width="48" height="48" loading="lazy" decoding="async">
+          <div>
+            <b>Ashish</b>
+            <a href="https://maxx4688.qd.je" target="_blank" rel="noopener">maxx4688.qd.je
+              <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+                <path d="M3 7l4-4M4 3h3v3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"
+                  stroke-linejoin="round" />
+              </svg>
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="closing" aria-labelledby="closing-title">
+      <h2 id="closing-title">Got a font to look at? <em>Try it now.</em></h2>
+      <a class="btn" href="viewer.html" aria-keyshortcuts="O">
+        Preview
+        <kbd aria-hidden="true">O</kbd>
+      </a>
+    </section>
+
+    <p class="footer">
+      A project by <a href="https://maxx4688.qd.je" target="_blank" rel="noopener">Ashish</a>
+    </p>
+  </main>
+
+  <script>
+    (() => {
+      // Press O to open the viewer, same as the home page
+      addEventListener('keydown', e => {
+        if (e.key.toLowerCase() === 'o' && !e.metaKey && !e.ctrlKey && !e.altKey &&
+          !/input|textarea/i.test(document.activeElement.tagName)) {
+          location.href = 'viewer.html';
+        }
+      });
+    })();
+  </script>
+</body>
+
+</html>

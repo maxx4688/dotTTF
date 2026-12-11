@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DotTTF — Viewer</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@200..700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0a0a0c;
+      --surface: #131316;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #f4f4f5;
+      --muted: #a1a1aa;
+      --faint: #85858f; /* light enough for small text to pass WCAG AA */
+      --accent: #3b82f6;
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+      --sans: "Inter Tight", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { color-scheme: dark; }
+
+    body {
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      min-width: 320px;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ---------- Background layers ---------- */
+    .bg {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .bg-grid {
+      background-image:
+        linear-gradient(to right, rgba(255,255,255,0.035) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255,255,255,0.035) 1px, transparent 1px);
+      background-size: 56px 56px;
+      background-position: center top;
+      mask-image: radial-gradient(ellipse 80% 50% at 50% 0%, #000 20%, transparent 75%);
+      -webkit-mask-image: radial-gradient(ellipse 80% 50% at 50% 0%, #000 20%, transparent 75%);
+    }
+
+    .bg-grain {
+      opacity: 0.07;
+      mix-blend-mode: overlay;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+
+    /* ---------- Top bar ---------- */
+    .topbar {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      padding: 20px clamp(20px, 5vw, 48px);
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+      font-size: 15px;
+      letter-spacing: -0.01em;
+      color: var(--text);
+      text-decoration: none;
+    }
+    .brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
+
+    .brand-mark {
+      display: block;
+      width: 24px;
+      height: auto;
+    }
+
+    .brand-divider {
+      width: 1px;
+      height: 18px;
+      background: var(--border-strong);
+    }
+
+    /* Visually hidden but still focusable; the dropzone label opens it */
+    #file-input {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      overflow: hidden;
+    }
+
+    /* ---------- Layout ---------- */
+    .container {
+      position: relative;
+      z-index: 1;
+      flex: 1;
+      width: 100%;
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 12px clamp(20px, 5vw, 48px) 64px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* ---------- Dropzone ---------- */
+    .dropzone {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: clamp(280px, 48vh, 480px);
+      padding: 36px 24px;
+      border: 1px dashed var(--border-strong);
+      border-radius: 18px;
+      background: rgba(255,255,255,0.015);
+      text-align: center;
+      color: var(--muted);
+      font-size: 17px;
+      cursor: pointer;
+      transition: min-height 0.7s var(--ease-out), font-size 0.5s var(--ease-out),
+                  border-color 0.3s, background 0.3s, color 0.3s;
+    }
+    .dropzone small { font: 400 12px/1 var(--mono); color: var(--faint); }
+    .dropzone strong { color: var(--text); font-weight: 600; }
+    .dropzone:hover,
+    .dropzone.dragover {
+      border-color: rgba(255,255,255,0.5);
+      background: rgba(255,255,255,0.03);
+      color: var(--text);
+    }
+    .dropzone.dragover { border-style: solid; }
+    .dropzone:has(+ #file-input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+    .dz-icon {
+      display: grid;
+      place-items: center;
+      width: 52px;
+      height: 52px;
+      margin-bottom: 10px;
+      border-radius: 50%;
+      color: var(--text);
+      background: rgba(255,255,255,0.05);
+      transition: transform 0.45s var(--ease-out), margin 0.5s var(--ease-out),
+                  height 0.5s var(--ease-out), opacity 0.3s;
+    }
+    .dropzone:hover .dz-icon,
+    .dropzone.dragover .dz-icon { transform: translateY(-4px); }
+
+    /* Loaded: shrink back to a slim strip */
+    .has-font .dropzone { min-height: 0; font-size: 15px; }
+    .has-font .dz-icon { height: 0; margin-bottom: -8px; opacity: 0; overflow: hidden; }
+    .dz-replace { display: none; }
+    .has-font .dz-empty { display: none; }
+    .has-font .dz-replace { display: inline; }
+
+    /* ---------- Drop feedback: ripple, progress line and check ---------- */
+    .dropzone { position: relative; isolation: isolate; overflow: hidden; }
+    /* Children never steal drag events, so dragleave doesn't flicker */
+    .dropzone > * { pointer-events: none; }
+
+    /* Rings spread from the click/drop point */
+    .dz-ripples { position: absolute; inset: 0; z-index: -1; }
+    .dz-ripple {
+      position: absolute;
+      left: var(--x);
+      top: var(--y);
+      width: 24px;
+      height: 24px;
+      margin: -12px;
+      border-radius: 50%;
+      background: radial-gradient(circle, transparent 55%, rgba(255,255,255,0.22) 70%, transparent 72%);
+      animation: ripple 1s var(--ease-out) forwards;
+    }
+    .dz-ripple + .dz-ripple { animation-delay: 0.15s; opacity: 0; }
+    @keyframes ripple {
+      from { transform: scale(0); opacity: 1; }
+      to { transform: scale(36); opacity: 0; }
+    }
+    .dropzone.dragover { background: rgba(255,255,255,0.035); }
+    .dropzone.dragover .dz-icon { animation: bob 0.9s ease-in-out infinite; }
+    @keyframes bob { 50% { transform: translateY(-6px); } }
+
+    /* After a font loads: a line sweeps across the bottom, then a check pops in */
+    .dz-progress {
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      width: 100%;
+      height: 2px;
+      background: #fff;
+      transform: scaleX(0);
+      transform-origin: left;
+      opacity: 0;
+    }
+    .dropzone.is-success .dz-progress { animation: progress 1.4s var(--ease-out) forwards; }
+    @keyframes progress {
+      0% { transform: scaleX(0); opacity: 1; }
+      55% { transform: scaleX(1); opacity: 1; }
+      100% { transform: scaleX(1); opacity: 0; }
+    }
+    .dz-done {
+      display: grid;
+      position: absolute;
+      right: 18px;
+      top: 50%;
+      width: 28px;
+      height: 28px;
+      margin-top: -14px;
+      place-items: center;
+      border-radius: 50%;
+      background: #22c55e;
+      color: #04130a;
+      opacity: 0;
+      transform: scale(0.4);
+    }
+    .dz-done path { stroke-dasharray: 16; stroke-dashoffset: 16; }
+    .dropzone.is-success .dz-done { animation: done-pop 1.8s var(--ease-out) 0.5s forwards; }
+    .dropzone.is-success .dz-done path { animation: draw 0.4s var(--ease-out) 0.7s forwards; }
+    @keyframes done-pop {
+      0% { opacity: 0; transform: scale(0.4); }
+      20%, 80% { opacity: 1; transform: scale(1); }
+      100% { opacity: 0; transform: scale(1); }
+    }
+    @keyframes draw { to { stroke-dashoffset: 0; } }
+
+    /* ---------- Toolbar ---------- */
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px 28px;
+      padding-bottom: 24px;
+      margin-bottom: 28px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .font-name {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font: 400 12px/1.4 var(--mono);
+      color: var(--faint);
+      min-width: 0;
+    }
+    .font-name b {
+      font-weight: 500;
+      color: var(--text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .dot {
+      flex-shrink: 0;
+      width: 6px; height: 6px; border-radius: 50%;
+      background: var(--faint);
+      transition: background 0.3s, box-shadow 0.3s;
+    }
+    .font-name.is-loaded .dot {
+      background: #22c55e;
+      box-shadow: 0 0 0 3px rgba(34,197,94,0.15);
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 14px 24px;
+    }
+
+    .control {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font: 400 12px/1 var(--mono);
+      color: var(--faint);
+    }
+
+    /* ---------- Rolling counters ---------- */
+    .counter {
+      --roll-dur: 480ms;
+      --roll-ease: cubic-bezier(0.34, 1.5, 0.64, 1);
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      height: 36px;
+      padding: 3px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.05);
+      transition: background 0.3s;
+    }
+    .counter:hover, .counter.is-dragging { background: rgba(255,255,255,0.08); }
+    .counter:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
+
+    .counter-btn {
+      width: 28px;
+      height: 28px;
+      flex-shrink: 0;
+      display: grid;
+      place-items: center;
+      border: none;
+      border-radius: 50%;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: background 0.2s, color 0.2s, transform 0.2s var(--ease-out), opacity 0.2s;
+    }
+    .counter-btn:hover { background: rgba(255,255,255,0.1); color: var(--text); }
+    .counter-btn:active { transform: scale(0.88); }
+    .counter-btn.is-limit { opacity: 0.3; pointer-events: none; }
+
+    .counter-value {
+      display: inline-flex;
+      align-items: center;
+      padding: 0 6px;
+      font: 600 15px/1 var(--sans);
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+      cursor: ew-resize;
+      touch-action: pan-y;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .counter.is-dragging .counter-value { cursor: grabbing; }
+
+    .digits { display: inline-flex; align-items: center; }
+    .col, .sign {
+      display: inline-block;
+      height: 1.3em;
+      line-height: 1.3em;
+      overflow: hidden;
+      transition: width 0.35s var(--ease-out), opacity 0.35s;
+    }
+    .col {
+      width: 1ch;
+      mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent);
+      -webkit-mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent);
+    }
+    .sign { width: 0.6em; text-align: center; }
+    .col.is-hidden, .sign.is-hidden { width: 0; opacity: 0; }
+    .strip { display: flex; flex-direction: column; will-change: transform; }
+    .strip span { height: 1.3em; text-align: center; }
+    .unit { margin-left: 3px; font: 400 11px/1 var(--mono); color: var(--faint); }
+
+    /* ---------- Preview ---------- */
+    .preview {
+      display: flex;
+      flex-direction: column;
+      padding: clamp(20px, 4vw, 40px);
+      border-radius: 18px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01));
+      box-shadow: inset 0 0 0 1px var(--border), 0 30px 80px -30px rgba(0,0,0,0.8);
+    }
+
+    /* Sections that only appear once a font is loaded */
+    .collapse {
+      display: grid;
+      grid-template-rows: 0fr;
+      opacity: 0;
+      visibility: hidden;
+      transition: grid-template-rows 0.7s var(--ease-out), opacity 0.4s, visibility 0s 0.7s;
+    }
+    .collapse > div { min-height: 0; overflow: hidden; }
+    .has-font .collapse {
+      grid-template-rows: 1fr;
+      opacity: 1;
+      visibility: visible;
+      transition: grid-template-rows 0.7s var(--ease-out), opacity 0.6s 0.15s, visibility 0s;
+    }
+
+    .preview-hint {
+      display: block;
+      margin-bottom: 16px;
+      font: 400 11px/1 var(--mono);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--faint);
+    }
+
+    #preview-text {
+      width: 100%;
+      min-height: 200px;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 64px;
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+      outline: none;
+      resize: vertical;
+      word-break: break-word;
+      caret-color: #fff;
+    }
+    #preview-text::selection { background: rgba(255,255,255,0.2); }
+
+    .specimen-grid {
+      display: flex;
+      flex-direction: column;
+      padding-top: 20px;
+    }
+
+    .specimen-row {
+      display: flex;
+      align-items: baseline;
+      gap: 20px;
+      padding: 18px 0;
+      border-top: 1px solid var(--border);
+    }
+
+    .specimen-label {
+      width: 44px;
+      flex-shrink: 0;
+      font: 400 11px/1 var(--mono);
+      color: var(--faint);
+    }
+
+    .specimen-sample {
+      font-family: var(--sans);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* ---------- Small screens ---------- */
+    @media (max-width: 640px) {
+      .toolbar { flex-direction: column; align-items: flex-start; }
+      .controls { width: 100%; }
+      .control { flex: 1 1 100%; justify-content: space-between; }
+      .specimen-row { flex-direction: column; gap: 10px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+
+    /* ---------- Page transitions: shared X axis ---------- */
+    @media (prefers-reduced-motion: no-preference) {
+      @view-transition { navigation: auto; }
+    }
+    ::view-transition-group(root) { animation-duration: 0.3s; }
+    ::view-transition-old(root) {
+      animation: vt-fade-out 90ms cubic-bezier(0.4, 0, 1, 1) both,
+                 vt-to-left 300ms cubic-bezier(0.4, 0, 0.2, 1) both;
+    }
+    ::view-transition-new(root) {
+      animation: vt-fade-in 210ms cubic-bezier(0, 0, 0.2, 1) 90ms both,
+                 vt-from-right 300ms cubic-bezier(0.4, 0, 0.2, 1) both;
+    }
+    html:active-view-transition-type(back)::view-transition-old(root) {
+      animation-name: vt-fade-out, vt-to-right;
+    }
+    html:active-view-transition-type(back)::view-transition-new(root) {
+      animation-name: vt-fade-in, vt-from-left;
+    }
+    @keyframes vt-fade-out { to { opacity: 0; } }
+    @keyframes vt-fade-in { from { opacity: 0; } }
+    @keyframes vt-to-left { to { transform: translateX(-30px); } }
+    @keyframes vt-to-right { to { transform: translateX(30px); } }
+    @keyframes vt-from-right { from { transform: translateX(30px); } }
+    @keyframes vt-from-left { from { transform: translateX(-30px); } }
+  </style>
+  <script>
+    /* Direction of the page transition: deeper pages slide in from the right, going back slides from the left */
+    (() => {
+      const rank = u => {
+        const p = new URL(u).pathname.split('/').pop() || 'index.html';
+        return { 'index.html': 0, 'about.html': 1, 'viewer.html': 2 }[p] ?? 0;
+      };
+      addEventListener('pagereveal', e => {
+        const a = window.navigation && navigation.activation;
+        if (!e.viewTransition || !a || !a.from || !a.entry) return;
+        e.viewTransition.types.add(rank(a.entry.url) < rank(a.from.url) ? 'back' : 'forward');
+      });
+    })();
+  </script>
+</head>
+<body>
+  <div class="bg bg-grid" aria-hidden="true"></div>
+  <div class="bg bg-grain" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <a class="brand" href="index.html">
+      <img class="brand-mark" src="assets/DotTTF.png" alt="" width="24" height="24">
+      <span class="brand-divider" aria-hidden="true"></span>
+      DotTTF
+    </a>
+  </header>
+
+  <main class="container">
+    <label class="dropzone" id="dropzone" for="file-input">
+      <span class="dz-ripples" aria-hidden="true"></span>
+      <span class="dz-progress" aria-hidden="true"></span>
+      <span class="dz-done" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M3 7.5l2.6 2.5L11 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <span class="dz-icon" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M10 13V3.5M6 7.5l4-4 4 4M3.5 13v2a1.5 1.5 0 0 0 1.5 1.5h10a1.5 1.5 0 0 0 1.5-1.5v-2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
+      <span class="dz-empty">Drop a <strong>.ttf, .otf, .woff or .woff2</strong> file here, or click to browse</span>
+      <span class="dz-replace">Drop another font here, or click to <strong>replace</strong> it</span>
+      <small>Stays on your device. Nothing is uploaded.</small>
+    </label>
+    <input type="file" id="file-input" accept=".ttf,.otf,.woff,.woff2">
+
+    <section class="preview" aria-label="Font preview">
+      <div class="collapse">
+        <div>
+          <div class="toolbar">
+            <span class="font-name" id="font-name">
+              <i class="dot"></i>Active font: <b>None</b>
+            </span>
+
+            <div class="controls">
+              <div class="control">
+                <span id="size-label">Size</span>
+                <div class="counter" id="size-counter" aria-labelledby="size-label"></div>
+              </div>
+              <div class="control">
+                <span id="tracking-label">Spacing</span>
+                <div class="counter" id="tracking-counter" aria-labelledby="tracking-label"></div>
+              </div>
+              <div class="control">
+                <span id="leading-label">Line height</span>
+                <div class="counter" id="leading-counter" aria-labelledby="leading-label"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <span class="preview-hint">Click the text to type your own</span>
+      <textarea id="preview-text" spellcheck="false" aria-label="Preview text">Sphinx of black quartz, judge my vow.</textarea>
+
+      <div class="collapse">
+        <div>
+          <div class="specimen-grid">
+            <div class="specimen-row">
+              <span class="specimen-label">48px</span>
+              <div class="specimen-sample" style="font-size: 48px;">ABCDEFGHIJKLMNOPQRSTUVWXYZ</div>
+            </div>
+            <div class="specimen-row">
+              <span class="specimen-label">32px</span>
+              <div class="specimen-sample" style="font-size: 32px;">abcdefghijklmnopqrstuvwxyz 0123456789</div>
+            </div>
+            <div class="specimen-row">
+              <span class="specimen-label">18px</span>
+              <div class="specimen-sample" style="font-size: 18px;">The quick brown fox jumps over the lazy dog. !@#$%^&amp;*()_+</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const fileInput = document.getElementById('file-input');
+    const dropzone = document.getElementById('dropzone');
+    const previewText = document.getElementById('preview-text');
+    const specimenSamples = document.querySelectorAll('.specimen-sample');
+    const fontNameLabel = document.getElementById('font-name');
+    const fontNameValue = fontNameLabel.querySelector('b');
+
+
+    async function loadFontFile(file) {
+      if (!file) return;
+
+      try {
+        const buffer = await file.arrayBuffer();
+        // Generate a unique family name so multiple uploads don't collide
+        const familyName = 'CustomPreviewFont_' + Date.now();
+        const fontFace = new FontFace(familyName, buffer);
+
+        await fontFace.load();
+        document.fonts.add(fontFace);
+
+        // Apply font to main editor and waterfall samples
+        const stack = `"${familyName}", sans-serif`;
+        previewText.style.fontFamily = stack;
+        specimenSamples.forEach(el => (el.style.fontFamily = stack));
+
+        fontNameValue.textContent = file.name;
+        fontNameLabel.classList.add('is-loaded');
+        document.body.classList.add('has-font');
+        dropzone.classList.remove('is-success');
+        void dropzone.offsetWidth; // restart the success animation
+        dropzone.classList.add('is-success');
+        setTimeout(() => dropzone.classList.remove('is-success'), 2400);
+      } catch (err) {
+        alert('Could not load font. Make sure it is a valid TTF, OTF, WOFF, or WOFF2 file.');
+        console.error(err);
+      }
+    }
+
+    // File input handler
+    fileInput.addEventListener('change', (e) => {
+      loadFontFile(e.target.files[0]);
+      e.target.value = ''; // allow re-selecting the same file
+    });
+
+    /* ---------- Drag and drop ---------- */
+    const hasFiles = e => [...(e.dataTransfer?.types || [])].includes('Files');
+
+    const ripple = e => {
+      const r = dropzone.getBoundingClientRect();
+      const box = dropzone.querySelector('.dz-ripples');
+      for (let i = 0; i < 2; i++) {
+        const ring = document.createElement('span');
+        ring.className = 'dz-ripple';
+        ring.style.setProperty('--x', e.clientX - r.left + 'px');
+        ring.style.setProperty('--y', e.clientY - r.top + 'px');
+        ring.addEventListener('animationend', () => ring.remove());
+        box.append(ring);
+      }
+    };
+    dropzone.addEventListener('pointerdown', ripple);
+
+    // Count enter/leave pairs so moving between children doesn't flicker the state
+    let zoneDepth = 0;
+    dropzone.addEventListener('dragenter', e => {
+      if (!hasFiles(e)) return;
+      zoneDepth++;
+      dropzone.classList.add('dragover');
+    });
+    dropzone.addEventListener('dragleave', () => {
+      if (--zoneDepth <= 0) { zoneDepth = 0; dropzone.classList.remove('dragover'); }
+    });
+    dropzone.addEventListener('dragover', e => e.preventDefault());
+    dropzone.addEventListener('drop', e => {
+      e.preventDefault();
+      zoneDepth = 0;
+      dropzone.classList.remove('dragover');
+      ripple(e);
+      if (e.dataTransfer.files.length) loadFontFile(e.dataTransfer.files[0]);
+    });
+
+    // Whole window: stop the browser opening a file dropped outside the zone
+    addEventListener('dragover', e => { if (hasFiles(e)) e.preventDefault(); });
+    addEventListener('drop', e => e.preventDefault());
+
+    /* ---------- Rolling counters ----------
+       Tap, hold to speed up, or drag the number sideways and fling it.
+       Values are handled as whole numbers scaled by 10^decimals, so 1.25 is 125. */
+    function rollingCounter(root, { min, max, step, value, decimals = 0, unit = '', spoken = '', onChange }) {
+      const STAGGER = 45, PX_PER_STEP = 6;
+      const S = 10 ** decimals;
+      const minS = Math.round(min * S), maxS = Math.round(max * S), stepS = Math.round(step * S);
+      const intDigits = String(Math.max(Math.abs(Math.trunc(min)), Math.abs(Math.trunc(max)))).length;
+      const nDigits = intDigits + decimals;
+      let cur = Math.round(value * S);
+
+      root.setAttribute('role', 'spinbutton');
+      root.tabIndex = 0;
+      root.setAttribute('aria-valuemin', min);
+      root.setAttribute('aria-valuemax', max);
+      root.innerHTML = `
+        <button class="counter-btn" type="button" tabindex="-1" aria-hidden="true">
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2.5 6h7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </button>
+        <span class="counter-value" title="Drag sideways to change"><span class="digits"></span>${unit ? `<span class="unit">${unit}</span>` : ''}</span>
+        <button class="counter-btn" type="button" tabindex="-1" aria-hidden="true">
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2.5 6h7M6 2.5v7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </button>`;
+      const [minusBtn, plusBtn] = root.querySelectorAll('.counter-btn');
+      const digitsEl = root.querySelector('.digits');
+
+      const sign = document.createElement('span');
+      sign.className = 'sign';
+      sign.textContent = '\u2212';
+      digitsEl.append(sign);
+
+      // Each strip holds 0-9 three times, so a digit can keep rolling past 9 (or 0)
+      // and then quietly reset to the middle set once it lands.
+      const cols = Array.from({ length: nDigits }, (_, i) => {
+        if (decimals && i === intDigits) {
+          const dot = document.createElement('span');
+          dot.textContent = '.';
+          digitsEl.append(dot);
+        }
+        const col = document.createElement('span');
+        const strip = document.createElement('span');
+        col.className = 'col';
+        strip.className = 'strip';
+        strip.innerHTML = Array.from({ length: 30 }, (_, k) => `<span>${k % 10}</span>`).join('');
+        col.append(strip);
+        digitsEl.append(col);
+        const c = { col, strip, pos: 10, digit: 0 };
+        strip.addEventListener('transitionend', () => normalize(c));
+        return c;
+      });
+
+      const place = (c, delay) => {
+        c.strip.style.transition = delay == null ? 'none' : `transform var(--roll-dur) var(--roll-ease) ${delay}ms`;
+        c.strip.style.transform = `translateY(${-c.pos * 100 / 30}%)`;
+      };
+      const normalize = (c) => {
+        if (c.pos >= 10 && c.pos <= 19) return;
+        c.pos = 10 + c.digit;
+        place(c, null);
+        void c.strip.offsetHeight; // commit the jump before the next roll
+      };
+
+      const render = (v, dir, animate) => {
+        const str = String(Math.abs(v)).padStart(nDigits, '0');
+        let rank = 0;
+        // The last column rolls first, then each column carries after the one to its right
+        for (let i = nDigits - 1; i >= 0; i--) {
+          const c = cols[i], d = Number(str[i]);
+          if (d === c.digit) continue;
+          if (c.pos < 3 || c.pos > 26) normalize(c);
+          c.pos += dir > 0 ? (d - c.digit + 10) % 10 : -((c.digit - d + 10) % 10);
+          c.digit = d;
+          place(c, animate ? rank++ * STAGGER : null);
+        }
+        // Hide leading zeros, but always keep the last whole-number digit
+        for (let i = 0; i < intDigits - 1; i++) {
+          cols[i].col.classList.toggle('is-hidden', /^0+$/.test(str.slice(0, i + 1)));
+        }
+        sign.classList.toggle('is-hidden', v >= 0);
+      };
+
+      const format = v => (v < 0 ? '-' : '') + (Math.abs(v) / S).toFixed(decimals);
+      const apply = () => {
+        const text = format(cur);
+        root.setAttribute('aria-valuenow', cur / S);
+        root.setAttribute('aria-valuetext', spoken ? `${text} ${spoken}` : text);
+        minusBtn.classList.toggle('is-limit', cur <= minS);
+        plusBtn.classList.toggle('is-limit', cur >= maxS);
+        onChange(cur / S, text);
+      };
+
+      // Returns false when the value could not move (already at a limit)
+      const set = (v) => {
+        v = minS + Math.round((v - minS) / stepS) * stepS;
+        v = Math.min(maxS, Math.max(minS, v));
+        if (v === cur) return false;
+        // Roll by how the shown digits change: away from zero rolls up, toward zero rolls down
+        render(v, Math.sign(Math.abs(v) - Math.abs(cur)) || Math.sign(v - cur), true);
+        cur = v;
+        apply();
+        return true;
+      };
+
+      cols.forEach(c => place(c, null));
+      render(cur, 1, false);
+      apply();
+
+      // Tap, or hold to repeat faster and faster
+      [[minusBtn, -1], [plusBtn, 1]].forEach(([btn, dir]) => {
+        let timer;
+        const stop = () => clearTimeout(timer);
+        btn.addEventListener('pointerdown', e => {
+          e.preventDefault();
+          stopFling();
+          btn.setPointerCapture(e.pointerId);
+          set(cur + dir * stepS);
+          let n = 0;
+          const tick = () => {
+            if (!set(cur + dir * stepS)) return;
+            timer = setTimeout(tick, Math.max(28, 150 - ++n * 10));
+          };
+          timer = setTimeout(tick, 380);
+        });
+        ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => btn.addEventListener(ev, stop));
+      });
+
+      // Drag the number sideways, release with speed to fling
+      const valueEl = root.querySelector('.counter-value');
+      let drag = null, flingId = 0;
+      const stopFling = () => cancelAnimationFrame(flingId);
+
+      valueEl.addEventListener('pointerdown', e => {
+        stopFling();
+        valueEl.setPointerCapture(e.pointerId);
+        drag = { x: e.clientX, start: cur, lastX: e.clientX, lastT: e.timeStamp, v: 0 };
+        root.classList.add('is-dragging');
+      });
+      valueEl.addEventListener('pointermove', e => {
+        if (!drag) return;
+        const dt = e.timeStamp - drag.lastT;
+        if (dt > 0) drag.v = drag.v * 0.6 + ((e.clientX - drag.lastX) / dt) * 0.4;
+        drag.lastX = e.clientX;
+        drag.lastT = e.timeStamp;
+        set(drag.start + Math.round((e.clientX - drag.x) / PX_PER_STEP) * stepS);
+      });
+      const endDrag = e => {
+        if (!drag) return;
+        // A pause before release means no fling
+        let v = e.timeStamp - drag.lastT > 80 ? 0 : drag.v;
+        drag = null;
+        root.classList.remove('is-dragging');
+        if (Math.abs(v) < 0.3) return;
+        let acc = 0, last = performance.now();
+        const run = now => {
+          const dt = now - last;
+          last = now;
+          acc += (v * dt) / PX_PER_STEP;
+          v *= Math.pow(0.994, dt);
+          const whole = Math.trunc(acc);
+          if (whole) {
+            acc -= whole;
+            if (!set(cur + whole * stepS)) return; // hit a limit
+          }
+          if (Math.abs(v) > 0.05) flingId = requestAnimationFrame(run);
+        };
+        flingId = requestAnimationFrame(run);
+      };
+      valueEl.addEventListener('pointerup', endDrag);
+      valueEl.addEventListener('pointercancel', endDrag);
+
+      // Keyboard: arrows step once (Shift for 10 steps), Page keys 10 steps, Home/End to the limits
+      root.addEventListener('keydown', e => {
+        const big = (e.shiftKey ? 10 : 1) * stepS;
+        const next = {
+          ArrowUp: cur + big, ArrowRight: cur + big,
+          ArrowDown: cur - big, ArrowLeft: cur - big,
+          PageUp: cur + 10 * stepS, PageDown: cur - 10 * stepS,
+          Home: minS, End: maxS,
+        }[e.key];
+        if (next === undefined) return;
+        e.preventDefault();
+        stopFling();
+        set(next);
+      });
+    }
+
+    rollingCounter(document.getElementById('size-counter'), {
+      min: 14, max: 160, step: 1, value: 64, unit: 'px', spoken: 'pixels',
+      onChange: v => (previewText.style.fontSize = v + 'px'),
+    });
+    rollingCounter(document.getElementById('tracking-counter'), {
+      min: -5, max: 25, step: 0.5, value: 0, decimals: 1, unit: 'px', spoken: 'pixels',
+      onChange: v => (previewText.style.letterSpacing = v + 'px'),
+    });
+    rollingCounter(document.getElementById('leading-counter'), {
+      min: 0.8, max: 2.2, step: 0.05, value: 1.2, decimals: 2,
+      onChange: v => (previewText.style.lineHeight = v),
+    });
+  </script>
+</body>
+</html>
